@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "si.new-folder",
+  "name": "New Folder in Item Menu",
+  "version": "0.1.0",
+  "author": "conree",
+  "license": "MIT",
+  "description": "Adds New Folder to the right-click menu of files and folders, so a new folder can be made without finding blank space to click. Runs Flea's own New Folder action in the folder being shown.",
+  "kinds": ["menu-action"],
+  "menuActions": [
+    {
+      "id": "new",
+      "label": "New Folder",
+      "glyph": "folder-plus",
+      "when": {"minItems": 1, "maxItems": 512, "folders": true}
+    }
+  ],
+  "access": ["selection", "exec:flea", "exec:systemd-run"],
+  "entryPoints": {"run": "bin/run"}
+}

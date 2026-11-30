@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Flea plugin: New Folder in the item menu.
+
+Flea shows New Folder only in the menu raised over blank space. This adds the same entry to the
+menu of any file or folder: it asks the window it was raised in to run Flea's own newFolder action,
+so a new folder appears in the folder being shown, with its name ready to type. The clicked items are not touched.
+Protocol: Flea's JSON-lines plugin protocol, version 1.
+"""
+import json
+import os
+import subprocess
+import sys
+
+FLEA = os.environ.get("FLEA_BIN") or "/usr/bin/flea"
+
+
+def answer(obj):
+    print(json.dumps(obj), flush=True)
+
+
+def window_pid():
+    """The pid of the Flea window this plugin was started from: the nearest flea-gui ancestor."""
+    pid = os.getppid()
+    for _ in range(8):
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                comm, rest = f.read().split("(", 1)[1].rsplit(")", 1)
+        except (OSError, IndexError):
+            return None
+        if comm == "flea-gui":
+            return pid
+        pid = int(rest.split()[1])
+        if pid <= 1:
+            return None
+    return None
+
+
+def open_prompt():
+    """Ask the window to start a new folder, shortly after this plugin's own job has ended.
+    The command runs in a session of its own so it outlives Flea stopping the plugin's processes."""
+    cmd = [FLEA, "--action", "newFolder"]
+    pid = window_pid()
+    if pid:
+        cmd += ["--window", str(pid)]
+    # Flea answers exit status 4 ("not available yet") while a menu or this plugin's own job is still
+    # closing, so the request is repeated for a couple of seconds until the window takes it.
+    script = 'for i in 1 2 3 4 5 6 7 8 9 10; do sleep 0.2; "$@"; [ $? -eq 4 ] || break; done'
+    subprocess.Popen(["sh", "-c", script, "sh", *cmd], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+for line in sys.stdin:
+    try:
+        message = json.loads(line)
+    except ValueError:
+        continue
+    op = message.get("op")
+    if op == "cancel":
+        break
+    if op == "hello":
+        answer({"op": "ready", "protocolVersion": 1})
+    elif op == "settings":
+        answer({"op": "done"})
+    elif op == "run" and message.get("action") == "new":
+        try:
+            open_prompt()
+        except OSError as e:
+            answer({"op": "error", "message": f"New Folder couldn't be started: {e}"[:1000]})
+        else:
+            answer({"op": "done"})
+    else:
+        answer({"op": "error", "message": "Unknown request."})
